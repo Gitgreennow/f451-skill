@@ -11,8 +11,13 @@ WIDTH, HEIGHT = 1080, 1920
 
 
 def escape_filter_path(path: str | Path) -> str:
-    r"""Filtergraph paths need \ : ' escaped, or `ass=C:\a.ass` splits into options."""
-    return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+    r"""Make a path safe inside a filtergraph.
+
+    `:` separates filter options and `'` quotes them, so both are escaped. Windows
+    separators are converted to `/` rather than escaped: ffmpeg's own parser eats
+    backslashes before libass sees them, so `C:\a\b.ass` has to become `C\:/a/b.ass`.
+    """
+    return str(path).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
 
 
 def video_filter(layout: str = "crop", *, ass_path: str | Path | None = None,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from .util import ass_time
@@ -18,6 +19,11 @@ FONT_CANDIDATES = [
     "Pretendard", "Noto Sans KR", "NanumGothic", "Apple SD Gothic Neo",
     "Malgun Gothic", "WenQuanYi Zen Hei", "Noto Sans CJK KR", "DejaVu Sans",
 ]
+
+# Without fontconfig there is no way to ask what is installed, so fall back to the
+# Hangul-capable font the platform ships with. Guessing "Pretendard" on a stock
+# Windows box renders every subtitle in a substituted font.
+PLATFORM_DEFAULT = {"win32": "Malgun Gothic", "darwin": "Apple SD Gothic Neo"}
 
 HEADER = """[Script Info]
 ScriptType: v4.00+
@@ -39,10 +45,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def resolve_font(preferred: str | None = None) -> str:
     """Pick a font libass can actually load, so Hangul doesn't render as boxes."""
-    candidates = ([preferred] if preferred else []) + FONT_CANDIDATES
+    if preferred:
+        return preferred
     fc_match = shutil.which("fc-match")
     if not fc_match:
-        return candidates[0]
+        return PLATFORM_DEFAULT.get(sys.platform, FONT_CANDIDATES[0])
+    candidates = FONT_CANDIDATES
     for name in candidates:
         proc = subprocess.run(
             [fc_match, "-f", "%{family[0]}", name], capture_output=True, text=True

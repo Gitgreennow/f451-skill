@@ -43,7 +43,12 @@ command -v ffmpeg yt-dlp || echo "missing"
 # yt-dlp:  pip install -U yt-dlp
 ```
 
-`SCRIPTS=<this skill dir>/scripts` for every command below.
+On Windows (PowerShell), `winget install Gyan.FFmpeg` then **open a new terminal**
+so the PATH change takes effect; `pip install -U yt-dlp` for the other. Subtitles
+default to Malgun Gothic there, since Windows has no fontconfig to ask.
+
+`SCRIPTS=<this skill dir>/scripts` for every command below. Paths are relative to
+the repository root, so run from there — or use the absolute path to `run.py`.
 
 ## Instructions
 

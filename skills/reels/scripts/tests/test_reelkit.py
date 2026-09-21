@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -268,6 +269,14 @@ class TestCut(unittest.TestCase):
     def test_filter_path_escaping(self):
         self.assertEqual(cut.escape_filter_path("/a b/c:d.ass"), "/a b/c\\:d.ass")
 
+    def test_windows_path_becomes_forward_slashes(self):
+        # ffmpeg consumes backslashes before libass sees the path.
+        self.assertEqual(
+            cut.escape_filter_path(r"C:\Users\ygram\work\01.ass"),
+            "C\\:/Users/ygram/work/01.ass",
+        )
+        self.assertNotIn("\\\\", cut.escape_filter_path(r"C:\a\b.ass"))
+
     def test_crop_fills_the_vertical_frame(self):
         vf = cut.video_filter("crop")
         self.assertIn("force_original_aspect_ratio=increase", vf)
@@ -348,6 +357,24 @@ class TestEndToEndCut(unittest.TestCase):
             manifest = cut.cut_all(source, tx, [clip], work / "out",
                                    layout="blur", preset="ultrafast")
             self.assertTrue(Path(manifest["clips"][0]["file"]).exists())
+
+
+class TestFontFallback(unittest.TestCase):
+    def test_explicit_font_wins(self):
+        self.assertEqual(subtitle.resolve_font("Pretendard"), "Pretendard")
+
+    def test_platform_default_when_fontconfig_is_absent(self):
+        with unittest.mock.patch.object(subtitle.shutil, "which", return_value=None):
+            with unittest.mock.patch.object(subtitle.sys, "platform", "win32"):
+                self.assertEqual(subtitle.resolve_font(), "Malgun Gothic")
+            with unittest.mock.patch.object(subtitle.sys, "platform", "darwin"):
+                self.assertEqual(subtitle.resolve_font(), "Apple SD Gothic Neo")
+
+    def test_resolved_font_reaches_the_ass_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            body = subtitle.build_ass({"lines": []}, {"start": 0, "end": 5, "hook": ""},
+                                      Path(td) / "c.ass", font="Malgun Gothic").read_text()
+        self.assertIn("Style: Sub,Malgun Gothic,", body)
 
 
 class TestUtil(unittest.TestCase):
