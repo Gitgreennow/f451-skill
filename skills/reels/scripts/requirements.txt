@@ -1,0 +1,7 @@
+yt-dlp>=2024.1.1
+
+# Only needed for `select --engine api` (agent engine needs no key):
+# anthropic>=1.0.0
+
+# Only needed for videos with no captions at all:
+# faster-whisper>=1.0.0

@@ -38,6 +38,9 @@ FRICTION (at decision points)
 
 TRACK (visibility)
   /cognitive-debt  Ownership score and trends
+
+CREATE (turn what you know into content)
+  /reels          Long video -> vertical clips
 ```
 
 ### /f451 — Learn Any Codebase by Explaining It
@@ -94,6 +97,27 @@ See how much you actually thought vs delegated to AI.
 
 Ownership thresholds: 🟢 70%+ healthy | 🟡 40-69% leaning on AI | 🔴 <40% accumulating debt.
 
+### /reels — Turn a Long Video Into Vertical Reels
+
+Hand it a YouTube URL of your own talk, stream or tutorial. It downloads the
+video, de-duplicates the auto-captions into an indexed transcript, and hands
+that to the agent to choose the moments that stand on their own. Each pick
+becomes a 1080×1920 mp4 with burned-in subtitles and a hook card.
+
+| Command | What it does |
+|---------|-------------|
+| `/reels <url>` | Full run: fetch → transcript → select → cut |
+| `/reels <url> --layout blur` | Keep the whole 16:9 frame over a blurred background |
+| `/reels <url> --max-clips 3` | Cap how many clips come out |
+| `/reels --workdir <dir> --resume` | Re-select and re-cut without downloading again |
+
+The model picks segment **indices**, never raw seconds — so clip edges land on
+sentence boundaries and a hallucinated number cannot cut mid-word. Selection
+runs on the agent already in the loop (no API key); `--engine api` calls Claude
+directly when the pipeline runs headless.
+
+Needs `ffmpeg` and `yt-dlp`. Only run it on video you own or are licensed to reuse.
+
 ### /plan-check — Friction at Design Approval *(coming soon)*
 
 Before approving any plan: "What is the key decision? Why this approach?"
@@ -108,6 +132,7 @@ You start coding
   +-- Ready to commit? -----------------> /commit-check (30s)
   +-- Approving a design? --------------> /plan-check (1min)
   +-- End of session --------------------> /cognitive-debt
+  +-- Have a talk/stream to repurpose? --> /reels
 ```
 
 ## Locale
