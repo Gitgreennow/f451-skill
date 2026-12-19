@@ -3,3 +3,4 @@ kmong-*/*.csv
 kmong-*/digest.md
 kmong-*/listing.json
 kmong-*/.imgcache/
+kmong-*/sheets/
