@@ -1,0 +1,3 @@
+# Kmong crawl raw data (scraped reviews): keep out of the repo, only report.md is committed
+kmong-*/*.csv
+kmong-*/digest.md
