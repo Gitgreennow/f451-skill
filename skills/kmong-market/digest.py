@@ -100,6 +100,11 @@ def main() -> int:
         w(f"- 평점 {g['rating_avg'] or '-'} / 리뷰 {g['review_count'] or 0}개"
           f" (만족 {g['score_satisfaction'] or '-'}, 매너 {g['score_manner'] or '-'}, 응답 {g['score_response_time'] or '-'})"
           f" · 첫 등록 {g['first_approved_at'][:10] or '-'}")
+        if g.get("main_gallery_count") not in (None, ""):
+            kinds = [m.split(":", 1)[0] for m in (g.get("main_gallery") or "").split()]
+            w(f"- 이미지: 상단 갤러리 {g['main_gallery_count']}장"
+              f"{' (영상 ' + str(kinds.count('VIDEO')) + ')' if 'VIDEO' in kinds else ''} · 하단 갤러리 {g.get('gallery_image_count') or 0}장"
+              f" · 설명 속 이미지 {g.get('desc_image_count') or 0}장 · 영상 {g.get('video_count') or 0}개 · 포트폴리오 {g.get('portfolio_count') or 0}개")
         if g["metadata"]:
             w(f"- 메타: {g['metadata']}")
         w("- 패키지:")

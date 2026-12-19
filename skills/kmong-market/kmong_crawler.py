@@ -46,7 +46,8 @@ GIG_FIELDS = [
     "seller_id", "seller_name", "seller_level", "seller_grade", "seller_avg_response_time",
     "seller_sold_order_count", "seller_satisfaction_point", "seller_description",
     "first_approved_at", "latest_approved_at", "metadata", "description",
-    "main_image", "crawled_at",
+    "main_image", "main_gallery", "main_gallery_count", "gallery_image_count",
+    "video_count", "desc_image_count", "portfolio_count", "crawled_at",
 ]
 PACKAGE_FIELDS = [
     "gig_id", "package_type", "title", "price", "days", "revisions",
@@ -192,10 +193,23 @@ def parse_gig(gig_id: int, page: str) -> tuple[dict, list[dict]]:
     approval = common.get("approvalInfo") or {}
 
     descriptions, metadata, packages = [], [], []
+    main_gallery, gallery_images, videos, portfolio_count, desc_images = [], 0, 0, 0, 0
     for b in blocks(obj):
         t = b.get("design_type")
+        if t and t.startswith("HERO_SECTION"):
+            for m in b.get("main_galleries") or []:
+                url = m.get("url") or m.get("background_image_url")
+                if url:
+                    main_gallery.append(f"{m.get('type', 'IMAGE')}:{url}")
+        elif t == "GALLERY":
+            gallery_images += len(b.get("image_galleries") or [])
+            videos += len(b.get("video_galleries") or [])
+        elif t and t.startswith("PORTFOLIO"):
+            portfolio_count = b.get("portfolioCount") or len(b.get("portfolios") or [])
         if t in ("TEXT_HTML", "TEXT_ACCORDION"):
-            text = html_to_text(resolve_text_ref(payload_bytes, b.get("description")))
+            raw = resolve_text_ref(payload_bytes, b.get("description")) or ""
+            desc_images += len(re.findall(r"(?i)<img\b", raw))
+            text = html_to_text(raw)
             if text:
                 descriptions.append(f"[{b.get('title') or ''}]\n{text}")
         elif t == "METADATA":
@@ -227,6 +241,12 @@ def parse_gig(gig_id: int, page: str) -> tuple[dict, list[dict]]:
         "metadata": " | ".join(metadata),
         "description": "\n\n".join(descriptions),
         "main_image": common.get("main_image") or ld.get("image", ""),
+        "main_gallery": " ".join(main_gallery),
+        "main_gallery_count": len(main_gallery),
+        "gallery_image_count": gallery_images,
+        "video_count": videos + sum(1 for m in main_gallery if not m.startswith("IMAGE:")),
+        "desc_image_count": desc_images,
+        "portfolio_count": portfolio_count,
     }
 
     pkg_rows = []
