@@ -12,6 +12,8 @@
     python kmong_crawler.py --gig https://kmong.com/gig/115465 --gig 199593
     python kmong_crawler.py --category 614 --max-gigs 30
     python kmong_crawler.py --gig-file gig_ids.txt --max-review-pages 3
+    python kmong_crawler.py --list-categories 상세페이지      # 주제에 맞는 카테고리 찾기
+    python kmong_crawler.py --category 113 --keyword 쇼핑몰 --keyword 스마트스토어
 """
 
 from __future__ import annotations
@@ -37,10 +39,11 @@ USER_AGENT = (
 )
 
 GIG_FIELDS = [
-    "gig_id", "url", "title", "root_category", "sub_category", "third_category",
+    "gig_id", "url", "title", "list_rank", "ad_type", "labels",
+    "root_category", "sub_category", "third_category",
     "price_from", "rating_avg", "review_count",
     "score_satisfaction", "score_manner", "score_response_time",
-    "seller_id", "seller_name", "seller_level", "seller_avg_response_time",
+    "seller_id", "seller_name", "seller_level", "seller_grade", "seller_avg_response_time",
     "seller_sold_order_count", "seller_satisfaction_point", "seller_description",
     "first_approved_at", "latest_approved_at", "metadata", "description",
     "main_image", "crawled_at",
@@ -140,7 +143,8 @@ def resolve_text_ref(payload_bytes: bytes, value):
     if not (isinstance(value, str) and re.fullmatch(r"\$[0-9a-f]+", value)):
         return value
     ref = value[1:].encode()
-    m = re.search(rb"(?:^|\n)" + ref + rb":T([0-9a-f]+),", payload_bytes)
+    # 행 구분 줄바꿈이 없이 앞 행에 바로 붙어 나오는 경우도 있어 16진수가 아닌 문자 뒤를 찾는다
+    m = re.search(rb"(?<![0-9a-f])" + ref + rb":T([0-9a-f]+),", payload_bytes)
     if not m:
         return ""
     length = int(m.group(1), 16)
@@ -291,10 +295,48 @@ def fetch_reviews(client: Client, gig_id: int, max_pages: int | None) -> list[di
     return rows
 
 
-def list_category_gigs(client: Client, category_id: int, limit: int, sort: str) -> list[int]:
-    ids: list[int] = []
+def fetch_categories(client: Client) -> list[tuple[int, str]]:
+    """크몽 전체 카테고리를 (말단 카테고리 ID, '대 > 중 > 소' 경로) 목록으로 펼친다."""
+    data = client.get_json(f"{API}/gig-app/category/v1/global-navigation-bar") or {}
+    out: list[tuple[int, str]] = []
+
+    def walk(group: dict, path: list[str]):
+        for c in group.get("categories") or []:
+            p = path + [c.get("name", "")]
+            grids = c.get("categoryGrids") or []
+            if not grids:
+                out.append((c.get("categoryId"), " > ".join(p)))
+            for grid in grids:
+                for sub in grid.get("categoryGroups") or []:
+                    walk(sub, p + [sub.get("name", "")])
+
+    for g in data.get("categoryGroups") or []:
+        walk(g, [g.get("name", "")])
+    return out
+
+
+def label_names(labels) -> str:
+    names = []
+    for lb in labels or []:
+        if isinstance(lb, dict):
+            names.append(str(lb.get("name") or lb.get("text") or lb.get("title") or lb.get("type") or ""))
+        else:
+            names.append(str(lb))
+    return ", ".join(n for n in names if n)
+
+
+def list_category_gigs(client: Client, category_id: int, limit: int, sort: str,
+                       keywords: list[str], scan: int, pick: str) -> list[dict]:
+    """카테고리 목록(랭킹순)을 최대 scan개까지 훑어, 키워드가 제목에 있는 서비스 중 limit개를 고른다.
+
+    랭킹 앞쪽은 광고 자리(CPC/PLUS/ROOKIE)라서 목록 순서만 따르면 신규 광고 상품에 쏠린다.
+    pick: list=목록 순서, reviews=리뷰 많은 순, mixed=리뷰 많은 순 2/3 + 목록 순서 1/3
+    """
+    matched: list[dict] = []
+    seen, scanned = set(), 0
     page, seed = 1, random.randint(1000, 9999)  # 같은 seed로 페이지를 넘겨야 순서가 고정됨
-    while len(ids) < limit:
+    kws = [k.lower() for k in keywords]
+    while scanned < scan:
         data = client.get_json(
             f"{API}/gig-app/category/v1/categories/{category_id}/gigs",
             page=page, perPage=36, randomNumber=seed, sort=sort,
@@ -302,12 +344,39 @@ def list_category_gigs(client: Client, category_id: int, limit: int, sort: str) 
         items = data.get("items") or []
         for it in items:
             gid = it.get("gigId")
-            if gid and gid not in ids:
-                ids.append(gid)
-        if not items or page >= (data.get("lastPage") or 0):
+            if not gid or gid in seen:
+                continue
+            seen.add(gid)
+            scanned += 1
+            title = (it.get("title") or "").lower()
+            if kws and not any(k in title for k in kws):
+                continue
+            matched.append({
+                "gig_id": gid,
+                "list_rank": scanned,
+                "ad_type": it.get("advertisementType") or "",
+                "labels": label_names(it.get("labels")),
+                "seller_grade": (it.get("seller") or {}).get("grade", ""),
+                "_reviews": (it.get("review") or {}).get("reviewCount") or 0,
+            })
+            if pick == "list" and len(matched) >= limit:
+                break
+        if not items or page >= (data.get("lastPage") or 0) or (pick == "list" and len(matched) >= limit):
             break
         page += 1
-    return ids[:limit]
+
+    by_reviews = sorted(matched, key=lambda m: m["_reviews"], reverse=True)
+    if pick == "reviews":
+        chosen = by_reviews[:limit]
+    elif pick == "mixed":
+        chosen = by_reviews[:max(1, round(limit * 2 / 3))]
+        ids = {c["gig_id"] for c in chosen}
+        chosen += [m for m in matched if m["gig_id"] not in ids][:limit - len(chosen)]
+    else:
+        chosen = matched[:limit]
+    for c in chosen:
+        c.pop("_reviews", None)
+    return chosen
 
 
 # ---------------------------------------------------------------------------
@@ -346,6 +415,15 @@ def main(argv=None) -> int:
     ap.add_argument("--category", type=int, action="append", default=[],
                     help="카테고리 ID (예: kmong.com/category/614 → 614). 해당 카테고리 서비스를 수집")
     ap.add_argument("--max-gigs", type=int, default=20, help="카테고리당 최대 서비스 수 (기본 20)")
+    ap.add_argument("--keyword", action="append", default=[],
+                    help="카테고리 서비스 중 제목에 이 단어가 있는 것만 (여러 번 지정 시 OR)")
+    ap.add_argument("--scan", type=int, default=150,
+                    help="카테고리에서 훑어볼 최대 서비스 수 (기본 150)")
+    ap.add_argument("--pick", choices=["mixed", "reviews", "list"], default="mixed",
+                    help="훑은 서비스 중 고르는 방식: mixed(기본)=리뷰 많은 순 2/3+목록순 1/3, "
+                         "reviews=리뷰 많은 순, list=목록(랭킹) 순")
+    ap.add_argument("--list-categories", nargs="?", const="", metavar="KEYWORD",
+                    help="카테고리 ID 목록 출력 후 종료 (KEYWORD로 경로 필터)")
     ap.add_argument("--sort", default="RANKING", help="카테고리 정렬 (기본 RANKING)")
     ap.add_argument("--max-review-pages", type=int, default=0,
                     help="서비스당 리뷰 최대 페이지 수, 1페이지=20개 (기본 0=전부)")
@@ -356,7 +434,15 @@ def main(argv=None) -> int:
 
     client = Client(delay=args.delay)
 
+    if args.list_categories is not None:
+        kw = args.list_categories.lower()
+        for cid, path in fetch_categories(client):
+            if kw in path.lower():
+                print(f"{cid}\t{path}")
+        return 0
+
     gig_ids: list[int] = []
+    listing: dict[int, dict] = {}
     sources = list(args.gig)
     if args.gig_file:
         sources += Path(args.gig_file).read_text(encoding="utf-8").splitlines()
@@ -369,9 +455,13 @@ def main(argv=None) -> int:
         elif gid not in gig_ids:
             gig_ids.append(gid)
     for cid in args.category:
-        found = list_category_gigs(client, cid, args.max_gigs, args.sort)
-        log(f"카테고리 {cid}: 서비스 {len(found)}개 발견")
-        gig_ids += [g for g in found if g not in gig_ids]
+        found = list_category_gigs(client, cid, args.max_gigs, args.sort, args.keyword,
+                                   max(args.scan, args.max_gigs), args.pick)
+        log(f"카테고리 {cid}: 서비스 {len(found)}개 선택")
+        for f in found:
+            listing.setdefault(f["gig_id"], f)
+            if f["gig_id"] not in gig_ids:
+                gig_ids.append(f["gig_id"])
 
     if not gig_ids:
         ap.error("--gig, --gig-file, --category 중 하나는 지정해야 합니다.")
@@ -393,6 +483,7 @@ def main(argv=None) -> int:
                 continue
             gig, pkg_rows = parse_gig(gid, r.text)
             gig.update(fetch_review_average(client, gid))
+            gig.update({k: v for k, v in listing.get(gid, {}).items() if k != "gig_id"})
             gig["crawled_at"] = datetime.now().isoformat(timespec="seconds")
             gigs.write([gig])
             pkgs.write(pkg_rows)
