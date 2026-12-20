@@ -159,6 +159,10 @@ def main():
         m = re.search(r'\[([A-Za-z0-9_-]{11})\]\.txt$', file.name)
         if m:
             existing[m[1]] = file
+    no_captions = set()
+    if (folder / 'manifest.json').exists():
+        previous = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        no_captions = {r['id'] for r in previous if r.get('status') == 'no_captions'}
     blocked = threading.Event()
 
     def one(item):
@@ -166,6 +170,8 @@ def main():
         row = {**item, 'url': 'https://www.youtube.com/watch?v=' + vid}
         if vid in existing and existing[vid].stat().st_size:
             return {**row, 'status': 'saved', 'file': str(existing[vid].relative_to(folder))}
+        if vid in no_captions:
+            return {**row, 'status': 'no_captions'}
         if blocked.is_set():
             return {**row, 'status': 'not_attempted', 'reason': 'YouTube 접근 제한'}
         try:
