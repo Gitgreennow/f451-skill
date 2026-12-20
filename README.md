@@ -23,7 +23,7 @@ git clone https://github.com/Gitgreennow/f451-skill.git /tmp/f451-skills
 cp -r /tmp/f451-skills/skills/* ~/.claude/skills/
 ```
 
-Then type `/f451`, `/explain`, `/commit-check`, or `/cognitive-debt` in Claude Code.
+Then type `/f451`, `/explain`, `/commit-check`, `/cognitive-debt`, or `/yt-script` in Claude Code.
 
 ## The Skill Collection
 
@@ -38,6 +38,9 @@ FRICTION (at decision points)
 
 TRACK (visibility)
   /cognitive-debt  Ownership score and trends
+
+RESEARCH
+  /yt-script      Analyze a YouTube video or channel
 ```
 
 ### /f451 — Learn Any Codebase by Explaining It
@@ -93,6 +96,20 @@ See how much you actually thought vs delegated to AI.
 | `/cognitive-debt --history` | Trend over time |
 
 Ownership thresholds: 🟢 70%+ healthy | 🟡 40-69% leaning on AI | 🔴 <40% accumulating debt.
+
+### /yt-script — YouTube Script Analyzer
+
+Collect captions from a video, playlist, or channel, then get the point, key ideas with timestamps, and what to do next.
+
+| Command | What it does |
+|---------|-------------|
+| `/yt-script <url>` | Analyze a video, playlist, or channel |
+| `/yt-script <url> --apply "<my situation>"` | Map the ideas to your own situation |
+| `/yt-script <url> --style` | How the speaker talks and persuades |
+| `/yt-script <url> --limit N` | Channel: newest N videos only (default 10) |
+| `/yt-script --text` | Analyze a pasted transcript |
+
+Needs `pip install yt-dlp`. If YouTube blocks the request, paste the transcript instead.
 
 ### /plan-check — Friction at Design Approval *(coming soon)*
 
