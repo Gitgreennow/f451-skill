@@ -2,7 +2,7 @@
 /* ---------- 목표를 얼마나 지켰는지, 토끼 기분 10단계 ----------
    하루가 끝날 때마다: 계획대로면 +1, 절반 이상 밀리면 -1, 그 사이나 쉬는 날은 그대로.
    오늘은 해낸 것만 바로 반영하고, 못 한 것은 날이 지나야 깎는다. */
-const LEVELS = ['', '축 처짐', '아주 시무룩', '시무룩', '걱정', '보통', '괜찮음', '좋음', '신남', '아주 신남', '최고'];
+const LEVELS = ['', '영혼 가출', '녹는 중', '몸살', '글썽', '무표정', '멀쩡', '씨익', '파티', '감동', '초월'];
 const bornOn = g => g.createdAt ? ymd(new Date(num(g.createdAt))) : today();
 const teamOf = g => g.who === 'both' ? g.team === 'any' ? 'any' : 'each' : '';
 const goalDay = (g, d) => g.who !== 'both' ? goalN(g, d, g.who) > 0 : g.team === 'any' ? goalN(g, d, 'a') + goalN(g, d, 'b') > 0 : goalN(g, d, 'a') > 0 && goalN(g, d, 'b') > 0;
@@ -35,19 +35,20 @@ function due(w, t = today()) {   // 오늘 남은 목표. 밀린 것 먼저
 }
 function nudge(w, t = today()) {
   const { lv, up } = level(w, t), ds = due(w, t), late = ds.filter(x => x.late), one = (late[0] || ds[0])?.title, wrote = did(t, w), gs = list('goals').some(g => g.title && !g.done && g.kind === 'habit' && mine(g, w));
-  if (up && !ds.length) return lv === 10 ? '최고 기분이에요. 오늘 할 일을 모두 마쳤어요.' : '오늘 할 일을 모두 마쳤어요.';
+  if (up && !ds.length) return lv === 10 ? '토끼가 초월했어요. 오늘 할 일을 모두 마쳤어요.' : '오늘 할 일을 모두 마쳤어요.';
   if (up) return one ? `오늘 몫을 지켰어요. 여유가 있으면 ‘${one}’도 이어 가요.` : '오늘 몫을 지켰어요.';
   if (!gs) return wrote ? '오늘 기록을 마쳤어요.' : one ? `오늘 기록과 ‘${one}’가 남았어요.` : '오늘 기록을 남기면 한 단계 올라가요.';
   if (!late.length && !ds.length) return '이번 주 목표를 모두 채웠어요.';
   if (!late.length) return `계획대로 가고 있어요. ‘${one}’를 하면 한 단계 올라가요.`;
   const more = late.length > 1 ? ` 밀린 목표는 ${late.length}개예요.` : '';
-  return lv <= 2 ? `토끼가 많이 시무룩해요. ‘${one}’ 하나부터 다시 시작해요.${more}` : lv <= 4 ? `토끼가 걱정하고 있어요. 오늘 ‘${one}’를 챙겨 주세요.${more}` : `‘${one}’가 밀리고 있어요.${more}`;
+  return lv <= 3 ? `토끼${['', '의 영혼이 나갔어요', '가 녹고 있어요', '가 앓아누웠어요'][lv]}. ‘${one}’ 하나부터 다시 시작해요.${more}` : lv === 4 ? `토끼가 울기 직전이에요. 오늘 ‘${one}’를 챙겨 주세요.${more}` : `‘${one}’가 밀리고 있어요.${more}`;
 }
-const levelCard = w => { const { lv } = level(w); return `<button type="button" class="lvc" data-act="lv" data-arg="${w}" aria-label="${esc(nm(w))}의 토끼 기분 ${lv}단계, ${LEVELS[lv]}. 자세히 보기">${ring(lv, 10, rabbit(w, lv), { cls: 'open' })}<span class="grow"><b>${lv}단계 · ${LEVELS[lv]}</b><span>${esc(nudge(w))}</span></span><span class="chev">${ic('right')}</span></button>`; };
+const pips = lv => `<span class="pips" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span>`;
+const levelCard = w => { const { lv } = level(w); return `<button type="button" class="lvc" data-act="lv" data-arg="${w}" aria-label="${esc(nm(w))}의 토끼 기분 ${lv}단계, ${LEVELS[lv]}. 자세히 보기">${face(w, lv)}<span class="grow"><b>${lv}단계 · ${LEVELS[lv]}</b><span>${esc(nudge(w))}</span>${pips(lv)}</span><span class="chev">${ic('right')}</span></button>`; };
 function levelSheet(w) {
   const { lv, hist, kept } = level(w), h = hist.slice(-30), ds = due(w);
-  return shd(`${esc(nm(w))}의 토끼`) + `<div class="stack"><div class="tkb"><div class="bigr">${ring(lv, 10, rabbit(w, lv), { cls: 'open' })}</div><h2>${lv}단계 · ${LEVELS[lv]}</h2><p>${esc(nudge(w))}</p></div>
-  <div class="ten" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<span class="${i + 1 === lv ? 'on' : ''}">${rabbit(w, i + 1)}<small>${i + 1}</small></span>`).join('')}</div>
+  return shd(`${esc(nm(w))}의 토끼`) + `<div class="stack"><div class="tkb">${face(w, lv, 'huge')}<h2>${lv}단계 · ${LEVELS[lv]}</h2><p>${esc(nudge(w))}</p></div>
+  <div class="ten" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<span class="${i + 1 === lv ? 'on' : ''}">${face(w, i + 1)}<small>${i + 1}</small></span>`).join('')}</div>
   <section class="card"><h3>최근 30일</h3><div class="lvh" role="img" aria-label="최근 30일 단계: ${h.map(x => x.lv).join(', ')}">${h.map(x => `<i style="height:${x.lv * 10}%" class="${x.m < 0 ? 'dn' : ''}" title="${nice(x.d)} ${x.lv}단계"></i>`).join('')}</div><div class="row lvx"><small>${h.length ? nice(h[0].d) : ''}</small><small>오늘</small></div></section>
   ${nums([[kept, '일', '놓치지 않은 날'], [Math.max(0, ...hist.map(x => x.lv)), '단계', '가장 높았던 기분'], [hist.length ? Math.round(hist.filter(x => x.m >= 0).length / hist.length * 100) : 0, '%', '지킨 비율']])}
   ${ds.length ? `<section><h3 style="margin-bottom:8px">오늘 남은 목표</h3><div class="chips">${ds.map(x => `<span class="tag">${esc(x.title)}${x.late ? ' · 밀림' : ''}</span>`).join('')}</div></section>` : ''}
