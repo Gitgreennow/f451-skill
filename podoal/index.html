@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>우리 포도알</title>
+<meta name="claude:search" content="A private two-person habit, goal and memory tracker in Korean. Two partners log each day in a short step-by-step lesson, tick goals, track health, save trips, restaurants and exhibitions with photos and video, keep portfolios, and grow an LLM wiki from their records. Bright purple, chunky, playful language-learning-app look with grape characters. Also: couple app, shared journal, goal tracker, grape sticker chart.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" hidden>
+  <nav id="nav" aria-label="메뉴"></nav>
+  <div id="main">
+    <header id="top"><div id="stats"></div><claude-share></claude-share></header>
+    <main id="view"></main>
+  </div>
+</div>
+<section id="gate"><div id="gatebody"><h1>우리 포도알</h1><p>포도밭 문을 여는 중이에요</p></div></section>
+<dialog id="sheet"></dialog>
+<dialog id="lesson"></dialog>
+<dialog id="zoom"></dialog>
+<div id="toast" role="status" aria-live="polite" popover="manual"></div>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
