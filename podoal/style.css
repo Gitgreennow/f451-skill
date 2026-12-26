@@ -137,3 +137,10 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit
 .mems{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}.mem h3{font-size:16px}.work dl>div{grid-template-columns:minmax(0,1fr)}
 #sheet{margin:auto 0 0;width:100%;border-radius:28px 28px 0 0;padding-inline:20px;padding-bottom:max(22px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 광택: 위에서 떨어지는 빛, 밝은 윗선, 옅은 그림자 */
+.lvc,.note,.card,.rows,.frows,.books,.askbox,.day,.pick{background-image:linear-gradient(180deg,#ffffff14,#ffffff00 50%);box-shadow:inset 0 1px 0 #ffffff73,inset 0 0 0 1px #ffffff1f,0 10px 28px -14px #1c103066}
+.seg{box-shadow:inset 0 1px 0 #ffffff59,inset 0 0 0 1px #ffffff1a}.seg [aria-pressed=true]:has(.face){background:linear-gradient(#ffffff38,#ffffff0a)}
+.btn:not(.ghost){background-image:linear-gradient(#fff,#efe6ff);box-shadow:inset 0 1px 0 #fff,0 8px 20px -10px #1c103080}.btn.ghost{background-image:linear-gradient(#ffffff2b,#ffffff05);box-shadow:inset 0 1px 0 #ffffff66}
+.ring.full:not(.open){background:radial-gradient(ellipse 60% 34% at 50% 15%,#fff,#fff0),linear-gradient(#f7f0ff,#d9c8f7);box-shadow:inset 0 -6px 14px #8f6bd640,inset 0 2px 1px #fff,0 12px 24px -12px #1c103080}
+.ring:not(.full)::before,.ring.open::before{content:"";position:absolute;inset:11%;border-radius:50%;background:radial-gradient(ellipse 62% 40% at 50% 14%,#ffffff47,#fff0)}
+.face{filter:drop-shadow(0 5px 9px #1c103052)}.seg .face,.ten .face{filter:drop-shadow(0 2px 3px #1c10304d)}
