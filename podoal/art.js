@@ -41,13 +41,24 @@ const ic = n => `<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hi
 /* ---------- 토끼: 한 가지 색 심볼, 기분은 귀와 눈으로 ---------- */
 const MOODS = { great: '최고', good: '좋아', soso: '그냥', tired: '피곤', sad: '슬픔' };
 let rid = 0;
-function rabbit(who = 'a', mood = 'good', cls = '') {
-  const id = 'rb' + ++rid, L = { great: -7, good: -9, soso: -9, tired: -52, sad: -118 }[mood] ?? -9, R = { great: 7, good: 9, soso: 42, tired: 52, sad: 118 }[mood] ?? 9;
-  const ear = (x, r, fold) => `<g transform="translate(${x} 52) rotate(${r})">${fold ? '<path d="M-8.500 0C-11-14-10-27-4-32 2-37 9-33 16-27c7 6 10 14 7 18-4 5-11 0-14.500-6Q9-7 8.500 0z" fill="#fff"/>' : '<path d="M-8.500 0C-12-20-9-45 0-45S12-20 8.500 0z" fill="#fff"/><path d="M-3-12C-5-24-3-37 0-37s5 13 3 25z" fill="#000"/>'}</g>`;
-  const ln = d => `<path d="${d}" fill="none" stroke="#000" stroke-width="3.600" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const eyes = mood === 'great' ? ln('M34 68q4-6 8 0M58 68q4-6 8 0') : mood === 'tired' ? ln('M34 67h8M58 67h8') : '<circle cx="38.500" cy="67" r="3.600"/><circle cx="61.500" cy="67" r="3.600"/>';
-  const mouth = ln({ great: 'M43 77q7 8 14 0', sad: 'M45 81q5-5 10 0', soso: 'M45 79h10', tired: 'M46 79h8' }[mood] || 'M45 77.500q5 5 10 0');
-  return `<svg class="rab ${cls}" viewBox="0 0 100 100" aria-hidden="true"><mask id="${id}"><g>${ear(39, L)}${ear(61, R, who === 'b' && !['sad', 'tired'].includes(mood))}<ellipse cx="50" cy="70" rx="29" ry="25" fill="#fff"/></g>${eyes}${mouth}</mask><rect width="100" height="100" fill="currentColor" mask="url(#${id})"/></svg>`;
+function rabbit(who = 'a', mood = 'good', cls = '') {   // mood: 기분 이름 또는 1(축 처짐)~10(최고)
+  const id = 'rb' + ++rid, v = typeof mood === 'number' ? Math.max(1, Math.min(10, Math.round(mood))) : 0;
+  const N = [0, 124, 104, 82, 58, 34, 18, 11, 8, 6, 5][v], L = v ? -N : { great: -7, good: -9, soso: -9, tired: -52, sad: -118 }[mood] ?? -9, R = v ? N : { great: 7, good: 9, soso: 42, tired: 52, sad: 118 }[mood] ?? 9;
+  const low = v && v <= 4;   // 처진 귀는 짧고 낮게 달아 그림 밖으로 나가지 않게
+  const ear = (x, r, fold) => `<g transform="translate(${low ? x + (x < 50 ? 3 : -3) : x} ${low ? 58 : 52}) rotate(${r})${low ? ' scale(.86)' : ''}">${fold ? '<path d="M-8.500 0C-11-14-10-27-4-32 2-37 9-33 16-27c7 6 10 14 7 18-4 5-11 0-14.500-6Q9-7 8.500 0z" fill="#fff"/>' : '<path d="M-8.500 0C-12-20-9-45 0-45S12-20 8.500 0z" fill="#fff"/><path d="M-3-12C-5-24-3-37 0-37s5 13 3 25z" fill="#000"/>'}</g>`;
+  const ln = (d, w = 3.6) => `<path d="${d}" fill="none" stroke="#000" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`, dot = (r, y = 67) => `<circle cx="38.500" cy="${y}" r="${r}"/><circle cx="61.500" cy="${y}" r="${r}"/>`;
+  let eyes, mouth, more = '';
+  if (v) {
+    eyes = v >= 9 ? ln('M34 68q4-7 8 0M58 68q4-7 8 0') : v === 1 ? ln('M34 66q4 4 8 0M58 66q4 4 8 0') : dot([0, 0, 3.2, 3.3, 3.5, 3.6, 3.7, 4, 4.6][v]);
+    if (v <= 4) eyes += ln(v <= 2 ? 'M32 60l9-5M68 60l-9-5' : 'M33 59l7-2.500M67 59l-7-2.500', 2.8);
+    if (v <= 2) more = `<path d="M${v === 1 ? 69 : 68} 71c3.500 5 5 6.500 5 9a5 5 0 0 1-10 0c0-2.500 1.500-4 5-9" fill="#000"/>` + (v === 1 ? '<path d="M31 71c3.500 5 5 6.500 5 9a5 5 0 0 1-10 0c0-2.500 1.500-4 5-9" fill="#000"/>' : '');
+    mouth = v === 10 ? '<path d="M41 75h18q0 13-9 13t-9-13" fill="#000"/>' : v === 9 ? '<path d="M43 76h14q0 9-7 9t-7-9" fill="#000"/>' : ln([0, 'M43 86q7-9 14 0', 'M44 84q6-7 12 0', 'M45 82q5-5 10 0', 'M45 81q5-2.500 10 0', 'M45 79h10', 'M45 78q5 3 10 0', 'M44 77q6 6 12 0', 'M42 76q8 9 16 0'][v]);
+  } else {
+    eyes = mood === 'great' ? ln('M34 68q4-6 8 0M58 68q4-6 8 0') : mood === 'tired' ? ln('M34 67h8M58 67h8') : dot(3.6);
+    mouth = ln({ great: 'M43 77q7 8 14 0', sad: 'M45 81q5-5 10 0', soso: 'M45 79h10', tired: 'M46 79h8' }[mood] || 'M45 77.500q5 5 10 0');
+  }
+  const spark = v === 10 ? `<path d="M14 30q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9${who === 'b' ? '' : 'M87 24q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8'}" fill="#fff"/>` : '';
+  return `<svg class="rab ${cls}" viewBox="0 0 100 100" aria-hidden="true"><mask id="${id}"><g>${ear(39, L)}${ear(61, R, who === 'b' && (v ? v >= 5 : !['sad', 'tired'].includes(mood)))}<ellipse cx="50" cy="70" rx="29" ry="25" fill="#fff"/>${spark}</g>${eyes}${mouth}${more}</mask><rect width="100" height="100" fill="currentColor" mask="url(#${id})"/></svg>`;
 }
 
 /* ---------- 링: max 조각 중 n조각이 찬 원 ---------- */

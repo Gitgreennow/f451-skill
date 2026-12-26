@@ -19,13 +19,13 @@ let toastT;
 function toast(t) { const e = $('#toast'); e.textContent = t; try { e.hidePopover(); } catch { } try { e.showPopover(); } catch { } clearTimeout(toastT); toastT = setTimeout(() => { try { e.hidePopover(); } catch { } }, 4200); }
 
 /* ---------- 상태 ---------- */
-const COLS = ['days', 'goals', 'memories', 'works', 'wiki', 'meta'];
+const COLS = ['days', 'goals', 'memories', 'works', 'wiki', 'holdings', 'quotes', 'snaps', 'meta'];
 const raw = Object.fromEntries(COLS.map(c => [c, new Map()]));
 const got = new Set();
 const pend = {}, busy = {};           // 아직 저장 중인 변경
 let db, assets, sample, uid = null, me = null, F = null, L = null, uploading = 0;
 const S = { tab: 'home', pg: 'me', week: monday(today()), hday: today(), metric: 'sleep', mcat: 'all', mstat: 'done', q: '', who: null, page: null, wq: '', ask: '', ans: null, answering: false, feeding: false, lint: null };
-const TABS = [['home', '오늘', '오늘', 'home'], ['goals', '목표', '목표', 'target'], ['health', '건강', '건강', 'heart'], ['memories', '추억', '추억', 'photo'], ['portfolio', '포트폴리오', '포폴', 'bag'], ['wiki', '위키', '위키', 'book']];
+const TABS = [['home', '오늘', '오늘', 'home'], ['goals', '목표', '목표', 'target'], ['health', '건강', '건강', 'heart'], ['assets', '자산', '자산', 'coin'], ['memories', '추억', '추억', 'photo'], ['portfolio', '포트폴리오', '포폴', 'bag'], ['wiki', '위키', '위키', 'book']];
 const CATS = { grow: ['자기개발', 'leaf'], career: ['커리어', 'bag'], study: ['학습', 'book'] };
 const MCATS = { trip: ['여행', 'plane'], food: ['음식점', 'fork'], show: ['전시회', 'frame'], etc: ['그 외', 'star'] };
 const WTYPES = ['우리', '장소', '취향', '목표', '배움', '건강', '돌아보기'];
@@ -79,7 +79,7 @@ const weekFill = w => { const f = []; for (let i = 0; i < 7; i++) for (const s o
 const goalN = (g, d, w) => num(g.log?.[d]?.[w]);
 const mine = (g, w = me) => g.who === 'both' || g.who === w;
 const goalSum = g => Object.values(g.log || {}).reduce((s, o) => s + num(o?.a) + num(o?.b), 0);
-const goalWeek = (g, w, wk = monday(today())) => { let n = 0; for (let i = 0; i < 7; i++) n += goalN(g, add(wk, i), w) ? 1 : 0; return n; };
+const goalWeek = (g, w, wk = monday(today())) => { let n = 0; for (let i = 0; i < 7; i++) n += (w ? goalN(g, add(wk, i), w) : goalDay(g, add(wk, i))) ? 1 : 0; return n; };   // w가 없으면 협력 목표 전체 기준
 const active = () => list('goals').filter(g => g.title && !g.done).sort((a, b) => num(a.createdAt) - num(b.createdAt));
 
 /* 홈의 링 하나 = 할 일 하나 */
@@ -91,17 +91,18 @@ function task(id, w) {
   if (id === 'water') return { id, w, icon: 'drop', title: '물 8잔', n: num(h(t).water), max: 8, sub: `${num(h(t).water)} / 8잔`, unit: '일', test: d => num(h(d).water) >= 8, from: first() };
   if (id === 'move') return { id, w, icon: 'run', title: '운동 30분', n: Math.min(3, Math.floor(num(h(t).move) / 10)), max: 3, sub: `${num(h(t).move)} / 30분`, unit: '일', test: d => num(h(d).move) >= 30, from: first() };
   const g = doc('goals', id); if (!g?.title) return null;
-  const from = Object.keys(g.log || {}).filter(d => goalN(g, d, w)).reduce((m, d) => d < m ? d : m, g.createdAt ? ymd(new Date(g.createdAt)) : t), test = d => goalN(g, d, w) > 0;
-  if (g.kind === 'count') return { id, w, g, icon: gicon(g), title: g.title, n: goalSum(g), max: num(g.target) || 1, sub: `${goalSum(g)} / ${num(g.target)}${g.unit || ''}`, unit: '일', test, from };
-  return { id, w, g, icon: gicon(g), title: g.title, n: goalN(g, t, w) ? 1 : 0, max: 1, sub: `이번 주 ${goalWeek(g, w)} / ${num(g.target)}회`, unit: num(g.target) >= 7 ? '일' : '주', test, from };
+  const tm = teamOf(g), hab = g.kind !== 'count', test = d => hab ? goalDay(g, d) : tm ? goalN(g, d, 'a') + goalN(g, d, 'b') > 0 : goalN(g, d, w) > 0, from = Object.keys(g.log || {}).filter(test).reduce((m, d) => d < m ? d : m, bornOn(g));
+  if (!hab) return { id, w, g, icon: gicon(g), title: g.title, n: goalSum(g), max: num(g.target) || 1, sub: `${goalSum(g)} / ${num(g.target)}${g.unit || ''}`, unit: '일', test, from };
+  const o = w === 'a' ? 'b' : 'a', mineOk = goalN(g, t, w) > 0, yours = goalN(g, t, o) > 0, wkn = `이번 주 ${goalWeek(g, tm ? '' : w)} / ${num(g.target)}회`;
+  return { id, w, g, icon: gicon(g), title: g.title, n: tm === 'each' ? mineOk + yours : test(t) ? 1 : 0, max: tm === 'each' ? 2 : 1, did: mineOk, sub: tm === 'each' && mineOk !== yours ? `${nm(mineOk ? o : w)} 차례` : wkn, unit: num(g.target) >= 7 ? '일' : '주', test, from };
 }
 function runs(k) {   // 지금 연속, 최고 연속, 달성률
-  const wkly = k.unit === '주', step = wkly ? 7 : 1, ok = wkly ? d => goalWeek(k.g, k.w, d) >= num(k.g.target) : k.test, end = wkly ? monday(today()) : today();
+  const wkly = k.unit === '주', step = wkly ? 7 : 1, ok = wkly ? d => goalWeek(k.g, teamOf(k.g) ? '' : k.w, d) >= num(k.g.target) : k.test, end = wkly ? monday(today()) : today();
   let d = wkly ? monday(k.from) : k.from, best = 0, cur = 0, hit = 0, all = 0;
   for (let i = 0; d <= end && i < 4000; i++, d = add(d, step)) { const y = ok(d); if (y) { cur++; hit++; best = Math.max(best, cur); } else if (d !== end) cur = 0; if (y || d !== end) all++; }
   return { cur, best, rate: k.g?.kind === 'count' ? Math.min(100, Math.round(k.n / k.max * 100)) : all ? Math.round(hit / all * 100) : 0 };
 }
-const canDo = k => k.w === me && k.id !== 'log' && !k.g?.done && (k.g?.kind === 'count' || k.n < k.max);
+const canDo = k => k.w === me && k.id !== 'log' && !k.g?.done && (k.g?.kind === 'count' || (k.g ? !k.did && k.n < k.max : k.n < k.max));
 const ringIn = (k, c) => (k.id === 'log' ? rabbit(k.w, rec(today(), k.w)?.mood || 'good') : ic(k.icon)) + (c == null ? '' : `<b class="n">${c}</b>`);
 const ringBtn = (k, c) => `<button type="button" class="rb" data-act="${k.id === 'log' && k.w === me && !k.n ? 'lesson' : k.id === 'log' ? 'open' : 'task'}" data-arg="${k.id === 'log' ? today() : esc(k.id + ':' + k.w)}" ${canDo(k) ? `data-hold="${esc(k.id)}"` : ''} aria-label="${esc(k.title)}, ${k.n >= k.max ? '완료' : k.sub || '아직'}${c == null ? '' : `, ${c}${k.unit} 연속`}">${ring(k.n, k.max, ringIn(k, c))}</button>`;
 
@@ -131,37 +132,41 @@ function render() {
   if (down) { dirty = true; return; }
   const f = document.activeElement;
   if (f && $('#view').contains(f) && /^(INPUT|TEXTAREA)$/.test(f.tagName)) { dirty = true; return; }   // 입력 중에는 건드리지 않기
-  dirty = false;
+  dirty = false; lvMemo = {};
   paint();
   if (F?.view && $('#sheet').open && !$('#sheet').contains(f?.closest?.('input,textarea') || null)) paintSheet();
 }
 function paint() {
-  $('#nav').innerHTML = `<div class="logo">${rabbit(me, 'good')}<b>토끼굴</b></div>` + TABS.map(([k, l, s, i]) => `<a href="#${k}" aria-label="${l}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'home' ? rabbit(me, 'good', 'ic') : ic(i)}<span class="l">${l}</span><span class="s">${s}</span></a>`).join('');
+  $('#nav').innerHTML = `<div class="logo">${rabbit(me, level(me).lv)}<b>토끼굴</b></div>` + TABS.map(([k, l, s, i]) => `<a href="#${k}" aria-label="${l}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'home' ? rabbit(me, level(me).lv, 'ic') : ic(i)}<span class="l">${l}</span><span class="s">${s}</span></a>`).join('');
   const since = couple().since, dd = since && since <= today() ? Math.round((day(today()) - day(since)) / 864e5) + 1 : 0;
   $('#stats').innerHTML = `<span>${nice(today())}</span>${dd ? `<span class="dd">함께 ${dd}일</span>` : ''}${ib('settings', 'gear', '설정')}`;
   document.body.dataset.tab = S.tab === 'home' && S.pg === 'you' ? 'mate' : S.tab;
+  document.body.style.setProperty('--gl', S.tab === 'home' ? Math.max(0, 5 - level(S.pg === 'you' ? you() : me).lv) * 17 + '%' : '0%');   // 토끼가 시무룩할수록 홈의 색이 가라앉는다
   $('#view').innerHTML = V[S.tab]();
 }
 const nums = xs => `<div class="nums">${xs.map(([n, u, l]) => `<div><b>${n}<small>${u}</small></b><span>${l}</span></div>`).join('')}</div>`;
 const V = {
+  assets: () => assetsView(),
   home() {
-    const t = today(), w = S.pg === 'you' ? you() : me, wk = S.week, cur = monday(t), o = rec(t, you()), ks = ['log', 'water', 'move', ...active().filter(g => mine(g, w)).map(g => g.id)].map(id => task(id, w)).filter(Boolean), left = ks.filter(k => k.g?.kind !== 'count' && k.n < k.max).length;
-    const seen = !!o?.hearts?.[me];
-    return `<div class="home"><div class="seg" role="group" aria-label="누구의 링">${[['me', me], ['you', you()]].map(([p, x]) => `<button type="button" data-act="page2" data-arg="${p}" aria-pressed="${S.pg === p}">${rabbit(x, rec(t, x)?.mood || 'good')}${esc(nm(x))}</button>`).join('')}</div>
+    const t = today(), w = S.pg === 'you' ? you() : me, wk = S.week, cur = monday(t), o = rec(t, you()), gs = active().filter(g => mine(g, w)), tk = xs => xs.map(id => task(id, w)).filter(Boolean), co = tk(gs.filter(g => g.who === 'both').map(g => g.id)), my = tk(['log', 'water', 'move', ...gs.filter(g => g.who !== 'both').map(g => g.id)]), ks = [...co, ...my], left = ks.filter(k => k.g?.kind !== 'count' && (k.g ? canDo(k) : k.n < k.max)).length;
+    const seen = !!o?.hearts?.[me], pk = doc('meta', 'poke')?.[me], nt = doc('meta', 'notes')?.[me], rg = k => `<div class="rg">${ringBtn(k, runs(k).cur)}<b>${esc(k.title)}</b>${k.sub ? `<small>${esc(k.sub)}</small>` : k.id === 'log' && k.n && rec(t, w)?.mood ? `<small>${MOODS[rec(t, w).mood]}</small>` : ''}</div>`;
+    return `<div class="home"><div class="seg" role="group" aria-label="누구의 링">${[['me', me], ['you', you()]].map(([p, x]) => `<button type="button" data-act="page2" data-arg="${p}" aria-pressed="${S.pg === p}">${rabbit(x, level(x).lv)}${esc(nm(x))}</button>`).join('')}</div>
     <section class="week"><button type="button" class="ib" data-act="week" data-arg="-7" aria-label="이전 주">${ic('left')}</button>${DOW.map((n, i) => { const d = add(wk, i), a = did(d, me), b = did(d, you()), fut = d > t; return `<button type="button" class="wd ${a && b ? 'both' : a || b ? 'one' : ''} ${d === t ? 't' : ''}" data-act="day" data-arg="${d}" ${fut ? 'disabled' : ''} aria-label="${nice(d)}, ${a && b ? '둘 다 기록' : a ? '나만 기록' : b ? '파트너만 기록' : '기록 없음'}"><span>${n}</span><i>${a && b ? ic('check') : day(d).getDate()}</i></button>`; }).join('')}<button type="button" class="ib" data-act="week" data-arg="7" aria-label="다음 주" ${wk >= cur ? 'disabled' : ''}>${ic('right')}</button></section>
-    <section class="rings">${ks.map(k => `<div class="rg">${ringBtn(k, runs(k).cur)}<b>${esc(k.title)}</b>${k.sub ? `<small>${esc(k.sub)}</small>` : k.id === 'log' && k.n && rec(t, w)?.mood ? `<small>${MOODS[rec(t, w).mood]}</small>` : ''}</div>`).join('')}${w === me ? `<div class="rg"><button type="button" class="rb" data-act="goal" data-arg="" aria-label="목표 추가">${ring(0, 1, ic('plus'), { cls: 'add' })}</button><b>목표 추가</b></div>` : ''}</section>
+    ${levelCard(w)}${w === me && num(pk?.at) > Date.now() - 864e5 ? `<div class="note row"><span class="grow">${esc(nm(you()))}님이 콕 찔렀어요. 오늘 할 일을 확인해 보세요.</span>${ib('unpoke', 'close', '닫기')}</div>` : ''}${w === me && nt?.text ? `<div class="note row"><span class="grow"><small>헤르메스의 한마디</small><p class="pre">${esc(nt.text)}</p></span>${ib('unnote', 'close', '닫기')}</div>` : ''}
+    ${co.length ? `<h2 class="sec">함께</h2><section class="rings">${co.map(rg).join('')}</section>` : ''}<h2 class="sec">${w === me ? '나' : esc(nm(w))}</h2>
+    <section class="rings">${my.map(rg).join('')}${w === me ? `<div class="rg"><button type="button" class="rb" data-act="goal" data-arg="" aria-label="목표 추가">${ring(0, 1, ic('plus'), { cls: 'add' })}</button><b>목표 추가</b></div>` : ''}</section>
     <p class="hint">${w !== me ? `${esc(nm(w))}의 오늘이에요` : left ? '링을 길게 누르면 채워져요' : '오늘 할 일을 모두 마쳤어요'}</p>
     ${nums([[streak(d => did(d, w)), '일', '연속 기록'], [streak(d => did(d, 'a') && did(d, 'b')), '일', '둘이 연속'], [weekFill(cur).length, '/14', '이번 주 기록']])}
-    <section class="note"><div class="row"><small class="grow">${esc(nm(you()))}의 오늘</small>${counts(o) ? ib('heart', 'heart', seen ? '응원 취소' : '응원하기', `days/${t}_${you()}`, seen ? 'on' : '') : ''}</div><p class="pre">${counts(o) ? esc((o.text || '기분과 건강을 기록했어요.').slice(0, 160)) : '아직 기록하지 않았어요.'}</p>${counts(o) ? btn('open', '자세히 보기', 'ghost small', t) : ''}</section></div>`;
+    <section class="note"><div class="row"><small class="grow">${esc(nm(you()))}의 오늘</small>${counts(o) ? ib('heart', 'heart', seen ? '응원 취소' : '응원하기', `days/${t}_${you()}`, seen ? 'on' : '') : ''}</div><p class="pre">${counts(o) ? esc((o.text || '기분과 건강을 기록했어요.').slice(0, 160)) : '아직 기록하지 않았어요.'}</p>${counts(o) ? btn('open', '자세히 보기', 'ghost small', t) : ''}${level(you()).up ? '' : btn('poke', '콕 찌르기', 'ghost small')}</section></div>`;
   },
   goals() {
     const all = list('goals').filter(g => g.title), wk = monday(today()), live = all.filter(g => !g.done).sort((a, b) => num(a.createdAt) - num(b.createdAt)), fin = all.filter(g => g.done);
     const row = g => {
-      const ws = g.who === 'both' ? ['a', 'b'] : [g.who], w = mine(g) ? me : you(), k = task(g.id, w);
+      const ws = g.who === 'both' ? [me, you()] : [g.who], w = mine(g) ? me : you(), k = task(g.id, w);
       const dots = x => `<span class="dl">${ws.length > 1 ? `<small>${esc(nm(x))}</small>` : ''}<span class="dots">${DOW.map((_, i) => `<i class="${goalN(g, add(wk, i), x) ? 'on' : ''}"></i>`).join('')}</span><small>${goalWeek(g, x)}/${num(g.target)}</small></span>`;
-      return `<div class="grow-row">${ringBtn(k)}<button type="button" class="gt" data-act="task" data-arg="${esc(g.id + ':' + w)}"><b>${esc(g.title)}</b><small>${[g.who === 'both' ? '같이' : esc(nm(g.who)), g.done ? '달성' : '', g.due ? nice(g.due) + '까지' + (!g.done && g.due < today() ? ' (지남)' : '') : ''].filter(Boolean).join(' · ')}</small>${g.done ? '' : g.kind === 'count' ? bar(k.n, k.max) + `<small>${esc(k.sub)}</small>` : ws.map(dots).join('')}</button><span class="chev">${ic('right')}</span></div>`;
+      return `<div class="grow-row">${ringBtn(k)}<button type="button" class="gt" data-act="task" data-arg="${esc(g.id + ':' + w)}"><b>${esc(g.title)}</b><small>${[(CATS[g.cat] || CATS.grow)[0], g.who !== 'both' ? esc(nm(g.who)) : g.kind === 'count' ? '합쳐서 채우기' : g.team === 'any' ? '한 명만 해도 완료' : '둘 다 해야 완료', g.done ? '달성' : '', g.due ? nice(g.due) + '까지' + (!g.done && g.due < today() ? ' (지남)' : '') : ''].filter(Boolean).join(' · ')}</small>${g.done ? '' : g.kind === 'count' ? bar(k.n, k.max) + `<small>${esc(k.sub)}</small>` : ws.map(dots).join('')}</button><span class="chev">${ic('right')}</span></div>`;
     };
-    return hero('goals', '목표', live.length ? `진행 중 ${live.length}개${fin.length ? `, 달성 ${fin.length}개` : ''}` : '자기개발, 커리어, 학습', btn('goal', ic('plus') + '추가', 'ghost small')) + (!all.length ? empty('good', '첫 목표를 세워 보세요', '혼자 하는 목표도, 둘이 같이 하는 목표도 만들 수 있어요.', btn('goal', '목표 만들기')) : Object.entries(CATS).map(([k, c]) => { const gs = live.filter(g => (g.cat || 'grow') === k); return gs.length ? `<h2 class="sec">${c[0]}</h2><div class="rows">${gs.map(row).join('')}</div>` : ''; }).join('') + (fin.length ? `<h2 class="sec">달성한 목표</h2><div class="rows">${fin.map(row).join('')}</div>` : ''));
+    return hero('goals', '목표', live.length ? `진행 중 ${live.length}개${fin.length ? `, 달성 ${fin.length}개` : ''}` : '자기개발, 커리어, 학습', btn('goal', ic('plus') + '추가', 'ghost small')) + (!all.length ? empty('good', '첫 목표를 세워 보세요', '혼자 하는 목표도, 둘이 같이 하는 목표도 만들 수 있어요.', btn('goal', '목표 만들기')) : [['협력 목표', g => g.who === 'both'], ['개인 목표', g => g.who !== 'both']].map(([l, f]) => { const gs = live.filter(f); return gs.length ? `<h2 class="sec">${l}</h2><div class="rows">${gs.map(row).join('')}</div>` : ''; }).join('') + (fin.length ? `<h2 class="sec">달성한 목표</h2><div class="rows">${fin.map(row).join('')}</div>` : ''));
   },
   health() {
     const d = S.hday, h = rec(d, me)?.health || {}, M = { sleep: ['잠', '시간'], water: ['물', '잔'], move: ['운동', '분'], steps: ['걸음', '보'], weight: ['몸무게', 'kg'] }, wk = monday(d), v = (x, w) => num(rec(x, w)?.health?.[S.metric]);
@@ -214,8 +219,8 @@ function setH(k, v, typed) {
 /* ---------- 창(보기/고치기) ---------- */
 const shd = t => `<div class="shd"><h2>${t}</h2>${ib('close', 'close', '닫기')}</div>`;
 function open(kind, id, extra = {}) {
-  const base = { goal: 'goals', memory: 'memories', work: 'works', page: 'wiki' }[kind], d = base && id ? doc(base, id) : null;
-  F = { kind, id: id || null, view: ['day', 'mem', 'settings', 'task'].includes(kind), media: [...(d?.media || [])], orig: [...(d?.media || [])], rate: num(d?.rating?.[me]), vals: null, ...extra };
+  const base = { goal: 'goals', memory: 'memories', work: 'works', page: 'wiki', holding: 'holdings' }[kind], d = base && id ? doc(base, id) : null;
+  F = { kind, id: id || null, view: ['day', 'mem', 'settings', 'task', 'lv'].includes(kind), media: [...(d?.media || [])], orig: [...(d?.media || [])], rate: num(d?.rating?.[me]), vals: null, ...extra };
   paintSheet(); if (!$('#sheet').open) $('#sheet').showModal(); $('#sheet').scrollTop = 0;
 }
 function paintSheet() { const h = W[F.kind](F.id); if (!h) return closeSheet(); $('#sheet').innerHTML = h; if (F.vals) putVals(F.vals); }
@@ -231,9 +236,10 @@ const area = (n, l, v, ph = '', a = '') => `<label class="f">${l}<textarea name=
 const radios = (n, l, opts, v) => `<fieldset><legend>${l}</legend><div class="chips">${opts.map(([k, t, i]) => `<label class="chip"><input type="radio" name="${n}" id="f-${n}-${k}" value="${k}" ${k === v ? 'checked' : ''}>${i ? ic(i) : ''}${t}</label>`).join('')}</div></fieldset>`;
 const foot = (c, id) => `<div class="foot">${id ? btn('del', '지우기', 'ghost red', c + '/' + id) : ''}<button class="btn">저장하기</button></div>`;
 const W = {
+  ...ASSET_W, lv: w => levelSheet(w),
   goal(id) {
     const g = id ? doc('goals', id) || {} : { cat: 'grow', who: me, kind: 'habit', target: 3 };
-    return shd(id ? '목표 고치기' : '새 목표') + `<form class="stack main" data-form="goal">${inp('title', '무엇을 이룰까요?', g.title, 'required maxlength="80" placeholder="예: 영어 단어 외우기"')}${radios('cat', '분류', Object.entries(CATS).map(([k, c]) => [k, c[0], c[1]]), g.cat)}${`<fieldset><legend>아이콘</legend><div class="icons">${GOAL_ICONS.map(k => `<label class="chip" title="${k}"><input type="radio" name="icon" id="f-icon-${k}" value="${k}" aria-label="${k}" ${gicon(g) === k ? 'checked' : ''}>${ic(k)}</label>`).join('')}</div></fieldset>`}${radios('who', '누구의 목표인가요?', [[me, '나'], [you(), esc(nm(you()))], ['both', '같이']], g.who)}${radios('kind', '재는 방법', [['habit', '꾸준히 하기'], ['count', '얼마큼 채우기']], g.kind)}<div class="two"><label class="f"><span id="tl">${g.kind === 'count' ? '목표 양' : '일주일에 몇 번?'}</span><input type="number" name="target" id="f-target" min="1" max="1000000" step="any" required value="${num(g.target) || 3}"></label><div id="uw" ${g.kind === 'count' ? '' : 'hidden'}>${inp('unit', '단위', g.unit, 'maxlength="12" placeholder="권, 시간, km"')}</div></div>${inp('due', '언제까지 (선택)', g.due, 'type="date"')}${area('memo', '메모 (선택)', g.memo, '왜 이루고 싶은지 적어 두면 힘이 돼요')}${id ? btn('fin', g.done ? '다시 도전하기' : '목표 달성으로 표시', 'ghost wide', id) : ''}${foot('goals', id)}</form>`;
+    return shd(id ? '목표 고치기' : '새 목표') + `<form class="stack main" data-form="goal">${inp('title', '무엇을 이룰까요?', g.title, 'required maxlength="80" placeholder="예: 영어 단어 외우기"')}${radios('cat', '분류', Object.entries(CATS).map(([k, c]) => [k, c[0], c[1]]), g.cat)}${`<fieldset><legend>아이콘</legend><div class="icons">${GOAL_ICONS.map(k => `<label class="chip" title="${k}"><input type="radio" name="icon" id="f-icon-${k}" value="${k}" aria-label="${k}" ${gicon(g) === k ? 'checked' : ''}>${ic(k)}</label>`).join('')}</div></fieldset>`}${radios('who', '누가 하나요?', [[g.who === you() ? you() : me, g.who === you() ? esc(nm(you())) + ' 개인' : '나 혼자'], ['both', '둘이 협력']], g.who)}<div id="tw" ${g.who === 'both' && g.kind !== 'count' ? '' : 'hidden'}>${radios('team', '언제 완료인가요?', [['each', '둘 다 해야 완료'], ['any', '한 명만 해도 완료']], g.team === 'any' ? 'any' : 'each')}</div>${radios('kind', '재는 방법', [['habit', '꾸준히 하기'], ['count', '얼마큼 채우기']], g.kind)}<div class="two"><label class="f"><span id="tl">${g.kind === 'count' ? '목표 양' : '일주일에 몇 번?'}</span><input type="number" name="target" id="f-target" min="1" max="1000000" step="any" required value="${num(g.target) || 3}"></label><div id="uw" ${g.kind === 'count' ? '' : 'hidden'}>${inp('unit', '단위', g.unit, 'maxlength="12" placeholder="권, 시간, km"')}</div></div><div class="two">${inp('due', '언제까지 (선택)', g.due, 'type="date"')}${inp('remind', '알림 시각 (선택)', g.remind, 'type="time"')}</div>${area('memo', '메모 (선택)', g.memo, '왜 이루고 싶은지 적어 두면 힘이 돼요')}${id ? btn('fin', g.done ? '다시 도전하기' : '목표 달성으로 표시', 'ghost wide', id) : ''}${foot('goals', id)}</form>`;
   },
   memory(id) {
     const m = id ? doc('memories', id) || {} : { cat: S.mcat === 'all' ? 'trip' : S.mcat, status: S.mstat, date: S.mstat === 'want' ? '' : today() };
@@ -249,11 +255,11 @@ const W = {
   },
   task(a) {
     const [id, w] = a.split(':'), k = task(id, w); if (!k) return '';
-    const r = runs(k), t = today(), s0 = add(monday(t), -28), my = w === me && !k.g?.done, cnt = k.max > 1 || k.g?.kind === 'count';
-    return `<div class="shd tk">${ib('close', 'close', '닫기')}<span class="grow">${k.g?.done ? '달성한 목표' : k.g?.kind === 'count' || k.max > 1 ? k.sub : k.n ? '오늘 완료' : '오늘 아직'}</span>${k.g ? ib('goal', 'pen', '고치기', id) : '<span class="ib"></span>'}</div><div class="tkb">${ringBtn(k, r.cur)}<h2>${esc(k.title)}</h2>${k.g?.memo ? `<p class="pre">${esc(k.g.memo)}</p>` : k.g?.kind === 'habit' ? `<p>${k.sub}</p>` : ''}</div>
+    const r = runs(k), t = today(), s0 = add(monday(t), -28), my = w === me && !k.g?.done, cnt = k.g ? k.g.kind === 'count' : k.max > 1;
+    return `<div class="shd tk">${ib('close', 'close', '닫기')}<span class="grow">${k.g?.done ? '달성한 목표' : k.g?.kind === 'count' || k.max > 1 ? teamOf(k.g || {}) === 'each' && k.n === 2 ? '오늘 둘 다 완료' : k.sub : k.n ? '오늘 완료' : '오늘 아직'}</span>${k.g ? ib('goal', 'pen', '고치기', id) : '<span class="ib"></span>'}</div><div class="tkb">${ringBtn(k, r.cur)}<h2>${esc(k.title)}</h2>${k.g?.memo ? `<p class="pre">${esc(k.g.memo)}</p>` : k.g?.kind === 'habit' ? `<p>${k.sub}</p>` : ''}</div>
     <div class="cal" role="img" aria-label="최근 5주 기록">${DOW.map(n => `<span>${n}</span>`).join('')}${Array.from({ length: 35 }, (_, i) => { const d = add(s0, i), y = k.test(d); return `<i class="${y ? 'on' : ''} ${d === t ? 't' : ''} ${d > t ? 'f' : ''}">${y ? ic('check') : ''}</i>`; }).join('')}</div>
     ${nums([[r.cur, k.unit, '현재 연속'], [r.best, k.unit, '최고 연속'], [r.rate, '%', '달성률']])}
-    ${my ? `<div class="acts">${canDo(k) ? btn('bump', ic(cnt ? 'plus' : 'check') + (cnt ? id === 'move' ? '10분 더하기' : '하나 더하기' : '완료하기'), '', id + ':1') : ''}${(k.g?.kind === 'count' ? goalN(k.g, t, me) : id === 'move' ? num(rec(t, me)?.health?.move) : k.n) ? btn('bump', ic('undo') + '되돌리기', 'ghost', id + ':-1') : ''}</div>` : w !== me ? `<p class="sub" style="text-align:center">${esc(nm(w))}의 기록이에요</p>` : ''}`;
+    ${my ? `<div class="acts">${canDo(k) ? btn('bump', ic(cnt ? 'plus' : 'check') + (cnt ? id === 'move' ? '10분 더하기' : '하나 더하기' : '완료하기'), '', id + ':1') : ''}${(k.g?.kind === 'count' ? goalN(k.g, t, me) : id === 'move' ? num(rec(t, me)?.health?.move) : k.g ? k.did : k.n) ? btn('bump', ic('undo') + '되돌리기', 'ghost', id + ':-1') : ''}</div>` : w !== me ? `<p class="sub" style="text-align:center">${esc(nm(w))}의 기록이에요</p>` : ''}`;
   },
   day(d) {
     return shd(nice(d)) + ['a', 'b'].sort(x => x === me ? 1 : -1).map(w => {
@@ -268,7 +274,7 @@ const W = {
   },
   settings() {
     const c = couple();
-    return shd('설정') + `<div class="stack"><form class="stack main" data-form="settings">${inp('a', '귀를 세운 토끼 이름', c.a?.name, 'required maxlength="12"')}${inp('b', '귀를 접은 토끼 이름', c.b?.name, 'required maxlength="12"')}${inp('since', '함께하기 시작한 날 (선택)', c.since, `type="date" max="${today()}"`)}<div class="foot"><button class="btn">저장하기</button></div></form><section class="card"><h3>지금 쓰는 사람</h3><div class="chips">${['a', 'b'].map(w => chip('iam', w, esc(nm(w)), w === me)).join('')}</div></section><section class="card"><h3>파트너 초대하기</h3><p>공유 메뉴에서 파트너의 이메일을 넣고 권한을 <b>편집자</b>로 정해 주세요. 편집자만 기록을 보고 쓸 수 있게 잠가 두었어요.</p></section><section class="card"><h3>사진·영상 저장 공간</h3><p class="sub" id="use">확인하는 중이에요</p></section></div>`;
+    return shd('설정') + `<div class="stack"><form class="stack main" data-form="settings">${inp('a', '귀를 세운 토끼 이름', c.a?.name, 'required maxlength="12"')}${inp('b', '귀를 접은 토끼 이름', c.b?.name, 'required maxlength="12"')}${inp('since', '함께하기 시작한 날 (선택)', c.since, `type="date" max="${today()}"`)}<div class="foot"><button class="btn">저장하기</button></div></form><section class="card"><h3>지금 쓰는 사람</h3><div class="chips">${['a', 'b'].map(w => chip('iam', w, esc(nm(w)), w === me)).join('')}</div></section>${bridgeCard()}<section class="card"><h3>파트너 초대하기</h3><p>공유 메뉴에서 파트너의 이메일을 넣고 권한을 <b>편집자</b>로 정해 주세요. 편집자만 기록을 보고 쓸 수 있게 잠가 두었어요.</p></section><section class="card"><h3>사진·영상 저장 공간</h3><p class="sub" id="use">확인하는 중이에요</p></section></div>`;
   }
 };
 async function showUse() { try { const { usage: u } = await assets.list(); const e = $('#use'); if (e) e.textContent = `${(u.bytes / 1048576).toFixed(1)}MB / ${Math.round(u.maxBytes / 1048576)}MB, ${u.files}개 / ${u.maxFiles}개`; } catch { const e = $('#use'); if (e) e.textContent = '여기서는 확인할 수 없어요.'; } }
@@ -470,6 +476,7 @@ async function lint() {
 
 /* ---------- 누르기 ---------- */
 const A = {
+  ...ASSET_A, ...BRIDGE_A,
   week(n) { S.week = add(S.week, +n); render(); older(S.week); },
   day(d) { did(d, me) || did(d, you()) ? open('day', d) : startLesson(d); }, open(d) { open('day', d); }, lesson(d) { startLesson(d); },
   close() { closeSheet(); }, settings() { open('settings'); showUse(); },
@@ -508,7 +515,8 @@ const A = {
   }
 };
 const SUB = {
-  async goal(v) { const o = F.id ? doc('goals', F.id) : null, t = Date.now(); await save('goals', F.id || newId(), { title: v.title.trim(), cat: v.cat, icon: v.icon || '', who: v.who, kind: v.kind, target: v.kind === 'habit' ? Math.min(7, Math.max(1, Math.round(num(v.target)))) : num(v.target), unit: v.kind === 'count' ? (v.unit || '').trim() : '', due: v.due, memo: v.memo.trim(), updatedAt: t, ...(o ? {} : { createdAt: t, by: me }) }); closeSheet(1); },
+  ...ASSET_SUB, ...BRIDGE_SUB,
+  async goal(v) { const o = F.id ? doc('goals', F.id) : null, t = Date.now(); await save('goals', F.id || newId(), { title: v.title.trim(), cat: v.cat, icon: v.icon || '', who: v.who, team: v.who === 'both' ? v.team : '', remind: v.remind || '', kind: v.kind, target: v.kind === 'habit' ? Math.min(7, Math.max(1, Math.round(num(v.target)))) : num(v.target), unit: v.kind === 'count' ? (v.unit || '').trim() : '', due: v.due, memo: v.memo.trim(), updatedAt: t, ...(o ? {} : { createdAt: t, by: me }) }); closeSheet(1); },
   async memory(v) { const t = Date.now(); await save('memories', F.id || newId(), { status: v.status, cat: v.cat, title: v.title.trim(), place: v.place.trim(), date: v.date, text: v.text.trim(), rating: { [me]: F.rate }, media: F.media, updatedAt: t, ...(F.id ? {} : { createdAt: t, by: me }) }); S.mstat = v.status; closeSheet(1); toast('추억을 저장했어요.'); },
   async work(v) { const t = Date.now(); await save('works', F.id || newId(), { ...Object.fromEntries(['title', 'role', 'start', 'end', 'problem', 'action', 'result', 'skills', 'link'].map(k => [k, String(v[k] || '').trim()])), media: F.media, updatedAt: t, ...(F.id ? {} : { createdAt: t, by: me }) }); S.who = me; closeSheet(1); },
   async page(v) { const id = F.id || newId(), o = doc('wiki', id); await save('wiki', id, { title: v.title.trim(), type: v.type, summary: v.summary.trim(), body: v.body.trim(), updatedAt: Date.now(), ...(o ? { prev: { body: o.body || '', summary: o.summary || '' } } : { by: me, sources: [] }) }); S.page = id; closeSheet(1); },
@@ -544,6 +552,7 @@ document.addEventListener('input', e => {
   if (t.id === 'l-text' && L) { L.text = t.value; ls.set('draft', L); }
   if (t.id === 'mq') { S.q = t.value; $('#mems').innerHTML = memGrid(); }
   if (t.id === 'wq') { S.wq = t.value; $('#idx').innerHTML = wikiIdx(); }
+  if (t.id === 'f-tq') { F.tq = t.value; drawTickers(); }
   if (t.id === 'ask') S.ask = t.value;
 });
 document.addEventListener('change', e => {
@@ -551,6 +560,7 @@ document.addEventListener('change', e => {
   if (t.id === 'files') { const fs = [...t.files]; t.value = ''; takeFiles(fs); }
   if (t.dataset.h) setH(t.dataset.h, num(t.value), true);
   if (t.name === 'cat' && F?.kind === 'goal') { const i = document.querySelector('[name=icon]:checked'); if (!i || Object.values(CATS).some(c => c[1] === i.value)) $('#f-icon-' + CATS[t.value][1]).checked = true; }   // 아이콘을 따로 고르지 않았으면 분류를 따라간다
+  if ((t.name === 'kind' || t.name === 'who') && $('#tw')) $('#tw').hidden = !($('[name=who]:checked').value === 'both' && $('[name=kind]:checked').value === 'habit');
   if (t.name === 'kind') { const c = t.value === 'count'; $('#uw').hidden = !c; $('#tl').textContent = c ? '목표 양' : '일주일에 몇 번?'; }
 });
 document.addEventListener('focusout', () => setTimeout(() => dirty && render(), 150));
@@ -593,13 +603,13 @@ async function boot(d) {
   restore = d && (d.S || d.L || d.F) ? d : null;
   gate(`${pair}<h1>토끼굴</h1><p>기록을 불러오는 중이에요</p>`);
   const use = n => self.claude?.use ? claude.use(n).catch(() => null) : Promise.resolve(null);
-  const u = use('user'), sm = use('sample'), as = use('assets');
+  const u = use('user'), sm = use('sample'), as = use('assets'), mc = use('mcp');
   db = await use('db');
   if (!db) return gate(`${pair}<h1>토끼굴</h1><p>claude.ai에 로그인한 뒤 이 페이지를 다시 열어 주세요.</p>`);
   const user = await u;
   if (user && !(await user.canEdit())) return gate(`${pair}<h1>초대가 필요해요</h1><p>이곳은 두 사람만 들어올 수 있어요. 주인에게 <b>편집자</b> 권한으로 초대해 달라고 말해 주세요.</p>`);
   uid = await user?.id() ?? null;
-  sm.then(x => { sample = x; render(); }); as.then(x => { assets = x; render(); });
+  sm.then(x => { sample = x; render(); }); as.then(x => { assets = x; render(); }); mc.then(x => { mcp = x; render(); sync(); });
   const slow = setTimeout(() => entered || $('#gatebody form') || gate(`${pair}<h1>조금 늦네요</h1><p>기록을 아직 불러오지 못했어요. 연결되면 바로 열릴게요.</p>`), 10000);
   for (const c of COLS) {
     let q = db.collection(c); q = c === 'days' ? q.orderBy('date', 'desc').limit(1000) : q.limit(1000);
@@ -609,12 +619,12 @@ async function boot(d) {
       else raw[c] = new Map(s.docs.map(x => [x.id, x.data()]));
       if (!s.metadata.fromCache || c !== 'meta' || raw.meta.has('couple')) got.add(c);
       if (c === 'meta') { clearTimeout(slow); hello(); }
-      if (entered) render();
+      if (entered) { render(); if (br().on && c !== 'meta') soon(); }
     }, () => { clearTimeout(slow); entered ? toast('실시간 연결이 끊겼어요. 페이지를 다시 열어 주세요.') : gate(`${pair}<h1>열지 못했어요</h1><p>기록을 불러오지 못했어요. 페이지를 다시 열어 주세요.</p>`); });
   }
 }
 {
   const hot = self.claude?.hot;
-  hot?.snapshot?.(() => ({ S: { week: S.week, hday: S.hday, metric: S.metric, mcat: S.mcat, mstat: S.mstat, q: S.q, who: S.who, page: S.page, ask: S.ask }, L: L ? JSON.parse(JSON.stringify(L)) : null, F: F ? { kind: F.kind, id: F.id, media: F.media, orig: F.orig, rate: F.rate, vals: vals() } : null }));
+  hot?.snapshot?.(() => ({ S: { week: S.week, hday: S.hday, metric: S.metric, mcat: S.mcat, mstat: S.mstat, q: S.q, who: S.who, as: S.as, page: S.page, ask: S.ask }, L: L ? JSON.parse(JSON.stringify(L)) : null, F: F ? { kind: F.kind, id: F.id, media: F.media, orig: F.orig, rate: F.rate, pick: F.pick, tq: F.tq, vals: vals() } : null }));
   hot?.ready ? hot.ready(boot) : boot(hot?.data);
 }
